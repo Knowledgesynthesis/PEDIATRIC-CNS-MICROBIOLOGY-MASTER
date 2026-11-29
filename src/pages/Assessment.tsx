@@ -1,412 +1,225 @@
-import { useState } from 'react'
-import { GraduationCap, RefreshCw, CheckCircle2 } from 'lucide-react'
-import { ModuleLayout, Section, ContentCard } from '../components/modules'
-import { Button, Badge, Callout } from '../components/ui'
-import { cn } from '../lib/utils'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import { GraduationCap, Play, Target } from 'lucide-react'
+import { loadAllQuestions } from '@/content/questions'
+import { modules, moduleById } from '@/content/modules/meta'
+import type { ModuleId, Question } from '@/content/types'
+import { QuizRunner, type QuizResult } from '@/components/quiz/QuizRunner'
+import { useProgress } from '@/store/progress'
+import { newSeed, mulberry32, shuffle } from '@/lib/random'
+import { usePageTitle } from '@/lib/usePageTitle'
+import { cn } from '@/lib/cn'
 
-interface Question {
-  id: string
-  category: string
-  question: string
-  options: string[]
-  correctAnswer: number
-  explanation: string
-}
-
-const questionBank: Question[] = [
-  {
-    id: 'a1',
-    category: 'Bacterial',
-    question: 'A 3-day-old neonate presents with fever and lethargy. CSF shows gram-positive cocci in chains. What is the most likely organism?',
-    options: ['Streptococcus pneumoniae', 'Group B Streptococcus', 'Neisseria meningitidis', 'Listeria monocytogenes'],
-    correctAnswer: 1,
-    explanation: 'Group B Streptococcus (Streptococcus agalactiae) is the most common cause of early-onset neonatal meningitis. It appears as gram-positive cocci in chains.'
-  },
-  {
-    id: 'a2',
-    category: 'Viral',
-    question: 'Cowdry type A inclusions are characterized by:',
-    options: ['Cytoplasmic basophilic inclusions', 'Intranuclear eosinophilic inclusions with a clear halo', 'Multinucleated giant cells', 'Intracytoplasmic eosinophilic inclusions'],
-    correctAnswer: 1,
-    explanation: 'Cowdry type A inclusions are eosinophilic intranuclear inclusions surrounded by a clear halo, classically seen in HSV and VZV infections.'
-  },
-  {
-    id: 'a3',
-    category: 'TORCH',
-    question: 'Periventricular calcifications in a neonate with microcephaly are most suggestive of congenital:',
-    options: ['Toxoplasmosis', 'CMV', 'Rubella', 'HSV'],
-    correctAnswer: 1,
-    explanation: 'Periventricular calcifications are a hallmark of congenital CMV infection. Toxoplasmosis causes more scattered calcifications often involving basal ganglia.'
-  },
-  {
-    id: 'a4',
-    category: 'Fungal',
-    question: 'Septate hyphae with acute angle (45°) branching are characteristic of:',
-    options: ['Mucorales', 'Aspergillus', 'Candida', 'Cryptococcus'],
-    correctAnswer: 1,
-    explanation: 'Aspergillus shows septate hyphae with acute angle branching (~45°). Mucorales shows broad, ribbon-like, pauci-septate hyphae with 90° branching.'
-  },
-  {
-    id: 'a5',
-    category: 'Parasitic',
-    question: 'A cyst with a scolex containing suckers and hooklets is diagnostic of:',
-    options: ['Toxoplasmosis', 'Neurocysticercosis', 'Amebic infection', 'Echinococcosis'],
-    correctAnswer: 1,
-    explanation: 'The scolex (head of the tapeworm larva) with suckers and hooklets is pathognomonic for cysticercosis caused by Taenia solium larvae.'
-  },
-  {
-    id: 'a6',
-    category: 'Mycobacterial',
-    question: 'TB meningitis characteristically shows:',
-    options: ['Convexity meningitis', 'Basal meningitis with thick exudate', 'Purely neutrophilic inflammation', 'Non-caseating granulomas'],
-    correctAnswer: 1,
-    explanation: 'TB meningitis has predilection for the basal meninges, producing thick gelatinous exudate that can encase cranial nerves and vessels.'
-  },
-  {
-    id: 'a7',
-    category: 'Abscess',
-    question: 'The mature brain abscess capsule is thinner on which side?',
-    options: ['Cortical (gray matter) side', 'Ventricular (white matter) side', 'Uniform throughout', 'Anterior aspect'],
-    correctAnswer: 1,
-    explanation: 'The capsule is thinner on the ventricular (medial) side due to poorer blood supply in white matter, predisposing to ventricular rupture.'
-  },
-  {
-    id: 'a8',
-    category: 'Prion',
-    question: 'The histopathologic hallmark of prion disease is:',
-    options: ['Granulomatous inflammation', 'Spongiform change with neuronal loss', 'Purulent meningitis', 'Demyelination'],
-    correctAnswer: 1,
-    explanation: 'Prion diseases show spongiform change (fine vacuolation of neuropil), neuronal loss, and gliosis, notably without inflammation.'
-  },
-  {
-    id: 'a9',
-    category: 'Stains',
-    question: 'GMS (Gomori methenamine silver) stain colors fungal cell walls:',
-    options: ['Red', 'Blue', 'Black', 'Magenta'],
-    correctAnswer: 2,
-    explanation: 'GMS stains fungal cell walls black against a green background, making it the primary stain for detecting fungi in tissue.'
-  },
-  {
-    id: 'a10',
-    category: 'Pitfalls',
-    question: 'Reactive astrocytes can be mistaken for CMV-infected cells. What distinguishes true CMV infection?',
-    options: ['Cell size alone', 'Owl-eye inclusions with cytoplasmic granules and positive CMV IHC', 'Nuclear enlargement only', 'Location in tissue'],
-    correctAnswer: 1,
-    explanation: 'True CMV cells show owl-eye intranuclear inclusions with cytoplasmic granules and are positive on CMV IHC. Reactive astrocytes lack these features.'
-  },
-  {
-    id: 'a11',
-    category: 'Bacterial',
-    question: 'E. coli K1 meningitis is particularly common in neonates because:',
-    options: ['It produces a potent neurotoxin', 'The K1 capsule mimics neural cell adhesion molecule and evades immunity', 'It only infects premature infants', 'It is resistant to all antibiotics'],
-    correctAnswer: 1,
-    explanation: 'The K1 polysaccharide capsule is antigenically similar to neural cell adhesion molecule (NCAM), helping E. coli evade immune responses.'
-  },
-  {
-    id: 'a12',
-    category: 'Viral',
-    question: 'The classic triad of viral encephalitis histopathology includes all EXCEPT:',
-    options: ['Perivascular lymphocytic cuffing', 'Microglial nodules', 'Neutrophilic infiltrate', 'Neuronophagia'],
-    correctAnswer: 2,
-    explanation: 'Viral encephalitis shows perivascular lymphocytes, microglial nodules, and neuronophagia. Neutrophilic infiltrate is characteristic of bacterial infections.'
-  },
-  {
-    id: 'a13',
-    category: 'Fungal',
-    question: 'Mucicarmine stain is most useful for demonstrating:',
-    options: ['Aspergillus hyphae', 'Cryptococcus capsule', 'Candida pseudohyphae', 'Mucorales hyphae'],
-    correctAnswer: 1,
-    explanation: 'Mucicarmine specifically stains the mucopolysaccharide capsule of Cryptococcus magenta/red, making it diagnostic for this organism.'
-  },
-  {
-    id: 'a14',
-    category: 'Parasitic',
-    question: 'Primary amebic meningoencephalitis (PAM) caused by Naegleria fowleri typically occurs in:',
-    options: ['Immunocompromised patients after transplant', 'Healthy children after freshwater swimming', 'Elderly patients with dementia', 'Neonates via vertical transmission'],
-    correctAnswer: 1,
-    explanation: 'Naegleria fowleri causes rapidly fatal PAM in previously healthy individuals (often children) after freshwater swimming, entering through the cribriform plate.'
-  },
-  {
-    id: 'a15',
-    category: 'TORCH',
-    question: 'Congenital Zika virus infection is most characteristically associated with:',
-    options: ['Periventricular calcifications only', 'Severe microcephaly with cortical malformations', 'Isolated chorioretinitis', 'Hydrocephalus without brain abnormalities'],
-    correctAnswer: 1,
-    explanation: 'Congenital Zika syndrome causes severe microcephaly with cortical malformations (lissencephaly, polymicrogyria), subcortical calcifications, and ventriculomegaly.'
-  }
-]
-
-function shuffleArray<T>(array: T[]): T[] {
-  const shuffled = [...array]
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
-  }
-  return shuffled
-}
+type Mode = 'tutor' | 'exam'
+type Source = 'all' | 'missed'
+const COUNTS = [10, 20, 40, 0] as const // 0 = all
 
 export default function Assessment() {
-  const [isStarted, setIsStarted] = useState(false)
-  const [questions, setQuestions] = useState<Question[]>([])
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null)
-  const [showExplanation, setShowExplanation] = useState(false)
-  const [correctCount, setCorrectCount] = useState(0)
-  const [isComplete, setIsComplete] = useState(false)
-  const [questionCount, setQuestionCount] = useState(10)
+  usePageTitle('Question bank')
+  const [bank, setBank] = useState<Question[] | null>(null)
+  const [picked, setPicked] = useState<Set<ModuleId>>(() => new Set(modules.map((m) => m.id)))
+  const [count, setCount] = useState<(typeof COUNTS)[number]>(20)
+  const [mode, setMode] = useState<Mode>('tutor')
+  const [source, setSource] = useState<Source>('all')
+  const [run, setRun] = useState<{ key: number; items: Question[] } | null>(null)
+  const missed = useProgress((s) => s.missed)
+  const assessments = useProgress((s) => s.assessments)
+  const recordAssessment = useProgress((s) => s.recordAssessment)
 
-  const startAssessment = () => {
-    const shuffled = shuffleArray(questionBank).slice(0, questionCount)
-    setQuestions(shuffled)
-    setCurrentIndex(0)
-    setSelectedAnswer(null)
-    setShowExplanation(false)
-    setCorrectCount(0)
-    setIsComplete(false)
-    setIsStarted(true)
-  }
-
-  const handleAnswer = (index: number) => {
-    if (selectedAnswer !== null) return
-    setSelectedAnswer(index)
-    setShowExplanation(true)
-    if (index === questions[currentIndex].correctAnswer) {
-      setCorrectCount(c => c + 1)
+  useEffect(() => {
+    let alive = true
+    loadAllQuestions().then((q) => alive && setBank(q))
+    return () => {
+      alive = false
     }
+  }, [])
+
+  const pool = (bank ?? []).filter((q) => picked.has(q.module) && (source === 'all' || (missed[q.id] ?? 0) > 0))
+  const n = count === 0 ? pool.length : Math.min(count, pool.length)
+  const missedCount = (bank ?? []).filter((q) => (missed[q.id] ?? 0) > 0).length
+
+  const start = () => {
+    const seed = newSeed()
+    setRun({ key: seed, items: shuffle(pool, mulberry32(seed)).slice(0, n) })
   }
 
-  const handleNext = () => {
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex(i => i + 1)
-      setSelectedAnswer(null)
-      setShowExplanation(false)
-    } else {
-      setIsComplete(true)
-    }
-  }
+  const toggle = (id: ModuleId) =>
+    setPicked((s) => {
+      const next = new Set(s)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
 
-  const handleRestart = () => {
-    setIsStarted(false)
-    setIsComplete(false)
+  // Aggregate performance across saved assessments.
+  const agg = new Map<string, [number, number]>()
+  for (const a of assessments) for (const [m, [c, t]] of Object.entries(a.byModule)) {
+    const cur = agg.get(m) ?? [0, 0]
+    agg.set(m, [cur[0] + c, cur[1] + t])
   }
+  const weakest = [...agg.entries()].filter(([, [, t]]) => t >= 3).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).slice(0, 3)
 
-  if (!isStarted) {
+  if (run) {
     return (
-      <ModuleLayout
-        title="Assessment"
-        description="Pattern-based questions to test your knowledge (session only)"
-        icon={GraduationCap}
-        color="rose"
-      >
-        <div className="space-y-6">
-          <Callout variant="info" title="Session-Only Assessment">
-            This assessment tests your knowledge across all modules. Scores are shown at the end
-            of each session but are not stored or tracked.
-          </Callout>
-
-          <ContentCard>
-            <Section title="Start Assessment">
-              <p className="text-slate-600 dark:text-slate-300 mb-6">
-                Select the number of questions and start when ready. Questions are randomly
-                selected from across all topic areas.
-              </p>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                    Number of Questions
-                  </label>
-                  <div className="flex gap-2">
-                    {[5, 10, 15, 20].map((num) => (
-                      <Button
-                        key={num}
-                        variant={questionCount === num ? 'primary' : 'secondary'}
-                        onClick={() => setQuestionCount(num)}
-                      >
-                        {num}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-
-                <Button onClick={startAssessment} className="w-full sm:w-auto">
-                  Start Assessment
-                </Button>
-              </div>
-            </Section>
-          </ContentCard>
-
-          <ContentCard>
-            <Section title="Topics Covered">
-              <div className="flex flex-wrap gap-2">
-                {['Bacterial', 'Viral', 'TORCH', 'Fungal', 'Parasitic', 'Mycobacterial', 'Abscess', 'Prion', 'Stains', 'Pitfalls'].map((topic) => (
-                  <Badge key={topic} variant="gray">{topic}</Badge>
-                ))}
-              </div>
-            </Section>
-          </ContentCard>
+      <div className="mx-auto max-w-3xl animate-fade-in">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <button type="button" className="btn-ghost px-2" onClick={() => setRun(null)}>
+            ← Change settings
+          </button>
+          <span className="muted text-sm">
+            {mode === 'tutor' ? 'Tutor mode — feedback after each answer' : 'Exam mode — feedback at the end'}
+          </span>
         </div>
-      </ModuleLayout>
+        <QuizRunner
+          key={run.key}
+          questions={run.items}
+          mode={mode}
+          title="Question bank"
+          onFinish={(r: QuizResult) => recordAssessment({ correct: r.correct, total: r.total, at: Date.now(), byModule: r.byModule })}
+          onRestart={start}
+        />
+      </div>
     )
   }
-
-  if (isComplete) {
-    const percentage = Math.round((correctCount / questions.length) * 100)
-
-    return (
-      <ModuleLayout
-        title="Assessment"
-        description="Pattern-based questions to test your knowledge (session only)"
-        icon={GraduationCap}
-        color="rose"
-      >
-        <ContentCard>
-          <div className="text-center space-y-6 py-8">
-            <div className="w-20 h-20 mx-auto rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center">
-              <CheckCircle2 className="w-10 h-10 text-primary-600 dark:text-primary-400" />
-            </div>
-
-            <div>
-              <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">
-                Assessment Complete!
-              </h2>
-              <p className="text-slate-600 dark:text-slate-300">
-                You answered <span className="font-bold text-primary-600 dark:text-primary-400">{correctCount}</span> out of{' '}
-                <span className="font-bold">{questions.length}</span> correctly this session.
-              </p>
-            </div>
-
-            <div className="w-full max-w-xs mx-auto">
-              <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                <div
-                  className={cn(
-                    'h-full transition-all duration-500',
-                    percentage >= 80 ? 'bg-green-500' : percentage >= 60 ? 'bg-yellow-500' : 'bg-red-500'
-                  )}
-                  style={{ width: `${percentage}%` }}
-                />
-              </div>
-              <p className="text-2xl font-bold mt-2 text-slate-900 dark:text-white">{percentage}%</p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-3 justify-center">
-              <Button onClick={startAssessment}>
-                <RefreshCw className="w-4 h-4 mr-2" />
-                Try Again
-              </Button>
-              <Button variant="secondary" onClick={handleRestart}>
-                Change Settings
-              </Button>
-            </div>
-
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Scores are not saved. Each session starts fresh.
-            </p>
-          </div>
-        </ContentCard>
-      </ModuleLayout>
-    )
-  }
-
-  const currentQuestion = questions[currentIndex]
 
   return (
-    <ModuleLayout
-      title="Assessment"
-      description="Pattern-based questions to test your knowledge (session only)"
-      icon={GraduationCap}
-      color="rose"
-    >
-      <ContentCard>
-        <div className="space-y-6">
-          {/* Progress */}
-          <div className="flex items-center justify-between">
-            <Badge variant="gray">{currentQuestion.category}</Badge>
-            <span className="text-sm text-slate-500 dark:text-slate-400">
-              Question {currentIndex + 1} of {questions.length}
-            </span>
-          </div>
+    <div className="animate-fade-in">
+      <header className="max-w-3xl">
+        <p className="eyebrow flex items-center gap-2">
+          <GraduationCap className="size-4" aria-hidden /> Practice
+        </p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-white">Question bank</h1>
+        <p className="mt-3 text-lg text-slate-600 dark:text-slate-400">
+          {bank ? bank.length : '…'} vignette questions with a rationale for every option. Answer order is shuffled on every run; keys 1–5 answer and Enter advances.
+        </p>
+      </header>
 
-          <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-primary-500 transition-all duration-300"
-              style={{ width: `${((currentIndex + (selectedAnswer !== null ? 1 : 0)) / questions.length) * 100}%` }}
-            />
-          </div>
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <section className="card p-5" aria-labelledby="setup-h">
+          <h2 id="setup-h" className="font-semibold text-slate-900 dark:text-white">
+            Build a set
+          </h2>
 
-          {/* Question */}
-          <p className="text-lg font-medium text-slate-900 dark:text-white">
-            {currentQuestion.question}
-          </p>
-
-          {/* Options */}
-          <div className="space-y-3">
-            {currentQuestion.options.map((option, index) => {
-              const isSelected = selectedAnswer === index
-              const isCorrect = index === currentQuestion.correctAnswer
-              const showResult = selectedAnswer !== null
-
-              return (
-                <button
-                  key={index}
-                  onClick={() => handleAnswer(index)}
-                  disabled={selectedAnswer !== null}
-                  className={cn(
-                    'w-full text-left p-4 rounded-lg border-2 transition-all',
-                    !showResult && 'border-slate-200 dark:border-slate-600 hover:border-primary-400 dark:hover:border-primary-500',
-                    showResult && isCorrect && 'border-green-500 bg-green-50 dark:bg-green-900/20',
-                    showResult && isSelected && !isCorrect && 'border-red-500 bg-red-50 dark:bg-red-900/20',
-                    showResult && !isSelected && !isCorrect && 'border-slate-200 dark:border-slate-700 opacity-50'
-                  )}
-                >
-                  <div className="flex items-start gap-3">
-                    <span className={cn(
-                      'flex-shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center text-sm font-medium',
-                      !showResult && 'border-slate-300 dark:border-slate-600 text-slate-500',
-                      showResult && isCorrect && 'border-green-500 bg-green-500 text-white',
-                      showResult && isSelected && !isCorrect && 'border-red-500 bg-red-500 text-white'
-                    )}>
-                      {String.fromCharCode(65 + index)}
-                    </span>
-                    <span className="text-slate-700 dark:text-slate-300">{option}</span>
-                  </div>
+          <fieldset className="mt-4">
+            <legend className="flex w-full items-center justify-between text-xs font-semibold tracking-wider text-slate-500 uppercase">
+              Topics
+              <span className="flex gap-2 normal-case">
+                <button type="button" className="font-medium text-teal-700 hover:underline dark:text-teal-300" onClick={() => setPicked(new Set(modules.map((m) => m.id)))}>
+                  All
                 </button>
-              )
-            })}
+                <button type="button" className="font-medium text-teal-700 hover:underline dark:text-teal-300" onClick={() => setPicked(new Set())}>
+                  None
+                </button>
+              </span>
+            </legend>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {modules.map((m) => {
+                const on = picked.has(m.id)
+                const available = (bank ?? []).filter((q) => q.module === m.id).length
+                return (
+                  <button key={m.id} type="button" aria-pressed={on} onClick={() => toggle(m.id)} className={cn('chip py-1', on && 'border-teal-500 bg-teal-50 text-teal-800 dark:bg-teal-400/10 dark:text-teal-200')}>
+                    {m.number} · {m.short}
+                    {bank && <span className="ml-1 text-xs opacity-70">{available}</span>}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
+
+          <div className="mt-5 grid gap-5 sm:grid-cols-3">
+            <fieldset>
+              <legend className="text-xs font-semibold tracking-wider text-slate-500 uppercase">Questions</legend>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {COUNTS.map((c) => (
+                  <button key={c} type="button" aria-pressed={count === c} onClick={() => setCount(c)} className={cn('chip py-1', count === c && 'border-teal-500 bg-teal-50 text-teal-800 dark:bg-teal-400/10 dark:text-teal-200')}>
+                    {c === 0 ? 'All' : c}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="text-xs font-semibold tracking-wider text-slate-500 uppercase">Mode</legend>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(['tutor', 'exam'] as const).map((m) => (
+                  <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={cn('chip py-1 capitalize', mode === m && 'border-teal-500 bg-teal-50 text-teal-800 dark:bg-teal-400/10 dark:text-teal-200')}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="text-xs font-semibold tracking-wider text-slate-500 uppercase">Source</legend>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <button type="button" aria-pressed={source === 'all'} onClick={() => setSource('all')} className={cn('chip py-1', source === 'all' && 'border-teal-500 bg-teal-50 text-teal-800 dark:bg-teal-400/10 dark:text-teal-200')}>
+                  All
+                </button>
+                <button type="button" aria-pressed={source === 'missed'} disabled={missedCount === 0} onClick={() => setSource('missed')} className={cn('chip py-1 disabled:opacity-50', source === 'missed' && 'border-teal-500 bg-teal-50 text-teal-800 dark:bg-teal-400/10 dark:text-teal-200')}>
+                  Missed ({missedCount})
+                </button>
+              </div>
+            </fieldset>
           </div>
 
-          {/* Explanation */}
-          {showExplanation && (
-            <div className={cn(
-              'p-4 rounded-lg animate-fadeIn',
-              selectedAnswer === currentQuestion.correctAnswer
-                ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800'
-                : 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800'
-            )}>
-              <p className={cn(
-                'font-medium mb-2',
-                selectedAnswer === currentQuestion.correctAnswer
-                  ? 'text-green-800 dark:text-green-200'
-                  : 'text-red-800 dark:text-red-200'
-              )}>
-                {selectedAnswer === currentQuestion.correctAnswer ? 'Correct!' : 'Incorrect'}
-              </p>
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                {currentQuestion.explanation}
-              </p>
-            </div>
-          )}
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button type="button" className="btn-primary" onClick={start} disabled={!bank || n === 0}>
+              <Play className="size-4" aria-hidden /> Start {n > 0 ? `${n} question${n === 1 ? '' : 's'}` : ''}
+            </button>
+            {bank && n === 0 && <span className="muted text-sm">No questions match — pick at least one topic.</span>}
+          </div>
+        </section>
 
-          {/* Next button */}
-          {selectedAnswer !== null && (
-            <div className="flex justify-end">
-              <Button onClick={handleNext}>
-                {currentIndex < questions.length - 1 ? 'Next Question' : 'See Results'}
-              </Button>
-            </div>
+        <section className="card p-5" aria-labelledby="hist-h">
+          <h2 id="hist-h" className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
+            <Target className="size-4 text-teal-600 dark:text-teal-300" aria-hidden /> Your performance
+          </h2>
+          {assessments.length === 0 ? (
+            <p className="muted mt-2 text-sm">Finish a set to see your scores by topic here. Results stay on this device.</p>
+          ) : (
+            <>
+              <ul className="mt-3 space-y-2">
+                {[...agg.entries()]
+                  .sort((a, b) => moduleById[a[0] as ModuleId].number - moduleById[b[0] as ModuleId].number)
+                  .map(([m, [c, t]]) => {
+                    const pct = Math.round((c / t) * 100)
+                    const mod = moduleById[m as ModuleId]
+                    return (
+                      <li key={m}>
+                        <div className="flex items-baseline justify-between text-sm">
+                          <Link to={mod.path} className="font-medium text-slate-700 hover:text-teal-700 dark:text-slate-300 dark:hover:text-teal-300">
+                            {mod.number} · {mod.short}
+                          </Link>
+                          <span className="text-slate-500 tabular-nums">
+                            {c}/{t} · {pct}%
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.06]">
+                          <div className={cn('h-1.5 rounded-full', pct >= 80 ? 'bg-emerald-500' : pct >= 60 ? 'bg-amber-500' : 'bg-rose-500')} style={{ width: `${pct}%` }} />
+                        </div>
+                      </li>
+                    )
+                  })}
+              </ul>
+              {weakest.length > 0 && (
+                <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                  Revisit first:{' '}
+                  {weakest.map(([m], i) => (
+                    <span key={m}>
+                      {i > 0 && ', '}
+                      <Link to={moduleById[m as ModuleId].path} className="font-medium text-teal-700 hover:underline dark:text-teal-300">
+                        {moduleById[m as ModuleId].short}
+                      </Link>
+                    </span>
+                  ))}
+                  .
+                </p>
+              )}
+              <p className="mt-4 text-xs text-slate-500">
+                Last {Math.min(assessments.length, 5)} sets: {assessments.slice(0, 5).map((a) => `${Math.round((a.correct / a.total) * 100)}%`).join(' · ')}
+              </p>
+            </>
           )}
-        </div>
-      </ContentCard>
-    </ModuleLayout>
+        </section>
+      </div>
+    </div>
   )
 }
