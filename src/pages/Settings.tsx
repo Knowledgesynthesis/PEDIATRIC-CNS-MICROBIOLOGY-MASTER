@@ -1,195 +1,145 @@
-import { Settings as SettingsIcon, Moon, Sun, Info, AlertTriangle } from 'lucide-react'
-import { ModuleLayout, Section, ContentCard } from '../components/modules'
-import { useThemeStore } from '../stores/themeStore'
-import { cn } from '../lib/utils'
+import { useState } from 'react'
+import { Download, Moon, Settings as SettingsIcon, Sun, Trash2, Type } from 'lucide-react'
+import { usePrefs } from '@/store/prefs'
+import { useProgress } from '@/store/progress'
+import { STATS } from '@/content/stats'
+import { usePageTitle } from '@/lib/usePageTitle'
+import { cn } from '@/lib/cn'
 
 export default function Settings() {
-  const { isDark, toggleTheme } = useThemeStore()
+  usePageTitle('Settings & about')
+  const { theme, setTheme, textSize, setTextSize } = usePrefs()
+  const progress = useProgress()
+  const [confirming, setConfirming] = useState(false)
+  const [cleared, setCleared] = useState(false)
+
+  const counts = {
+    modules: Object.keys(progress.completed).length,
+    cases: Object.keys(progress.cases).length,
+    cards: Object.keys(progress.cards).length,
+    sets: progress.assessments.length,
+  }
+
+  const exportData = () => {
+    const { visited, completed, quiz, cases, cards, assessments, missed } = progress
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), visited, completed, quiz, cases, cards, assessments, missed }, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'pcm-progress.json'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const seg = (active: boolean) => cn('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium', active ? 'bg-white shadow-sm dark:bg-ink-800 dark:text-white' : 'text-slate-500')
 
   return (
-    <ModuleLayout
-      title="Settings"
-      description="App preferences and information"
-      icon={SettingsIcon}
-      color="slate"
-    >
-      <div className="space-y-6">
-        {/* Theme Toggle */}
-        <ContentCard>
-          <Section title="Appearance">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                {isDark ? (
-                  <Moon className="w-5 h-5 text-slate-600 dark:text-slate-400" />
-                ) : (
-                  <Sun className="w-5 h-5 text-slate-600 dark:text-slate-400" />
-                )}
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-white">
-                    {isDark ? 'Dark Mode' : 'Light Mode'}
-                  </p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    {isDark ? 'Using dark theme for reduced eye strain' : 'Using light theme'}
-                  </p>
-                </div>
-              </div>
+    <div className="mx-auto max-w-3xl animate-fade-in">
+      <header>
+        <p className="eyebrow flex items-center gap-2">
+          <SettingsIcon className="size-4" aria-hidden /> Settings
+        </p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-white">Settings &amp; about</h1>
+      </header>
+
+      <section className="card mt-6 divide-y divide-slate-200 dark:divide-white/[0.07]" aria-label="Display">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div>
+            <p className="font-semibold text-slate-900 dark:text-white">Theme</p>
+            <p className="muted text-sm">Slides keep true stain colors in both themes.</p>
+          </div>
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-white/[0.06]" role="group" aria-label="Theme">
+            <button type="button" aria-pressed={theme === 'light'} onClick={() => setTheme('light')} className={seg(theme === 'light')}>
+              <Sun className="size-4" aria-hidden /> Light
+            </button>
+            <button type="button" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')} className={seg(theme === 'dark')}>
+              <Moon className="size-4" aria-hidden /> Dark
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div>
+            <p className="font-semibold text-slate-900 dark:text-white">Text size</p>
+            <p className="muted text-sm">Larger text for reading on a microscope-side screen or phone.</p>
+          </div>
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-white/[0.06]" role="group" aria-label="Text size">
+            <button type="button" aria-pressed={textSize === 'base'} onClick={() => setTextSize('base')} className={seg(textSize === 'base')}>
+              <Type className="size-3.5" aria-hidden /> Standard
+            </button>
+            <button type="button" aria-pressed={textSize === 'lg'} onClick={() => setTextSize('lg')} className={seg(textSize === 'lg')}>
+              <Type className="size-4.5" aria-hidden /> Large
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="card mt-6 p-5" aria-labelledby="progress-h">
+        <h2 id="progress-h" className="font-semibold text-slate-900 dark:text-white">
+          Your progress
+        </h2>
+        <p className="muted mt-1 text-sm">Stored only in this browser — nothing is sent anywhere.</p>
+        <dl className="mt-4 grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+          {[
+            [counts.modules, 'modules completed'],
+            [counts.cases, 'cases done'],
+            [counts.cards, 'cards studied'],
+            [counts.sets, 'question sets'],
+          ].map(([v, l]) => (
+            <div key={l} className="rounded-xl bg-slate-50 p-3 dark:bg-white/[0.04]">
+              <dt className="sr-only">{l}</dt>
+              <dd className="text-2xl font-bold text-slate-900 tabular-nums dark:text-white">{v}</dd>
+              <dd className="text-xs text-slate-500">{l}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-secondary" onClick={exportData}>
+            <Download className="size-4" aria-hidden /> Export progress
+          </button>
+          {!confirming ? (
+            <button type="button" className="btn-ghost text-rose-700 dark:text-rose-300" onClick={() => (setConfirming(true), setCleared(false))}>
+              <Trash2 className="size-4" aria-hidden /> Reset progress
+            </button>
+          ) : (
+            <span className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-slate-700 dark:text-slate-300">Erase all progress on this device?</span>
               <button
-                onClick={toggleTheme}
-                className={cn(
-                  'relative inline-flex h-6 w-11 items-center rounded-full transition-colors',
-                  isDark ? 'bg-primary-600' : 'bg-slate-300'
-                )}
+                type="button"
+                className="btn rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-700"
+                onClick={() => {
+                  progress.reset()
+                  setConfirming(false)
+                  setCleared(true)
+                }}
               >
-                <span
-                  className={cn(
-                    'inline-block h-4 w-4 transform rounded-full bg-white transition-transform',
-                    isDark ? 'translate-x-6' : 'translate-x-1'
-                  )}
-                />
+                Erase
               </button>
-            </div>
-          </Section>
-        </ContentCard>
+              <button type="button" className="btn-ghost px-3 py-1.5" onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+            </span>
+          )}
+          {cleared && (
+            <span className="text-sm text-emerald-700 dark:text-emerald-300" role="status">
+              Progress cleared.
+            </span>
+          )}
+        </div>
+      </section>
 
-        {/* About */}
-        <ContentCard>
-          <Section title="About the App">
-            <div className="flex items-start gap-3">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-500 to-accent-500 flex items-center justify-center flex-shrink-0">
-                <span className="text-white font-bold text-xl">P</span>
-              </div>
-              <div>
-                <h3 className="font-semibold text-slate-900 dark:text-white">
-                  Pediatric CNS Microbiology Master
-                </h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Version 1.0.0
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6 space-y-4 text-slate-600 dark:text-slate-300">
-              <p>
-                A pattern-based educational platform designed to teach pediatric CNS infectious
-                pathology with clarity, accuracy, and structured reasoning.
-              </p>
-
-              <p>
-                This application covers developmental CNS immune physiology, neonatal and pediatric
-                meningitis, viral encephalitis, congenital TORCH infections, fungal and parasitic
-                CNS infections, prion disease concepts, and integrated case-based learning.
-              </p>
-
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-700">
-                <h4 className="font-medium text-slate-900 dark:text-white mb-2">Designed For</h4>
-                <ul className="space-y-1 text-sm">
-                  <li>• PGY1-2 Pathology Residents</li>
-                  <li>• PGY3-4 Senior Residents</li>
-                  <li>• Neuropathology Fellows</li>
-                </ul>
-              </div>
-
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-700">
-                <h4 className="font-medium text-slate-900 dark:text-white mb-2">Features</h4>
-                <ul className="space-y-1 text-sm">
-                  <li>• Mobile-first, responsive design</li>
-                  <li>• Dark mode optimized</li>
-                  <li>• Offline-capable (PWA)</li>
-                  <li>• 100% synthetic diagrams and illustrations</li>
-                  <li>• Session-only assessments (no tracking)</li>
-                </ul>
-              </div>
-            </div>
-          </Section>
-        </ContentCard>
-
-        {/* Disclaimers */}
-        <ContentCard>
-          <Section title="Disclaimers">
-            <div className="space-y-4">
-              <div className="flex items-start gap-3 p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg border border-yellow-200 dark:border-yellow-800">
-                <AlertTriangle className="w-5 h-5 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-yellow-900 dark:text-yellow-100">
-                    Educational Use Only
-                  </h4>
-                  <p className="text-sm text-yellow-800 dark:text-yellow-200 mt-1">
-                    This application is intended solely for educational purposes. It is designed
-                    to supplement formal training in pathology and should not be used as the
-                    sole resource for learning.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-4 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-200 dark:border-red-800">
-                <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-red-900 dark:text-red-100">
-                    Not for Diagnostic Use
-                  </h4>
-                  <p className="text-sm text-red-800 dark:text-red-200 mt-1">
-                    This application must NOT be used for diagnostic purposes or to guide patient
-                    care decisions. All clinical decisions must be made by qualified healthcare
-                    professionals based on complete clinical information.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
-                <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-blue-900 dark:text-blue-100">
-                    Synthetic Content
-                  </h4>
-                  <p className="text-sm text-blue-800 dark:text-blue-200 mt-1">
-                    All diagrams, illustrations, and cases in this application are synthetic
-                    representations created for educational purposes. No real patient data,
-                    images, or protected health information (PHI) is used.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-4 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
-                <Info className="w-5 h-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-green-900 dark:text-green-100">
-                    No Data Collection
-                  </h4>
-                  <p className="text-sm text-green-800 dark:text-green-200 mt-1">
-                    This application does not collect, store, or transmit any user data.
-                    Assessment scores are session-only and are not saved. There is no user
-                    tracking or analytics.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </Section>
-        </ContentCard>
-
-        {/* Technical Info */}
-        <ContentCard>
-          <Section title="Technical Information">
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <p className="text-slate-500 dark:text-slate-400">Platform</p>
-                <p className="font-medium text-slate-900 dark:text-white">Web (PWA)</p>
-              </div>
-              <div>
-                <p className="text-slate-500 dark:text-slate-400">Offline Support</p>
-                <p className="font-medium text-slate-900 dark:text-white">Yes</p>
-              </div>
-              <div>
-                <p className="text-slate-500 dark:text-slate-400">Framework</p>
-                <p className="font-medium text-slate-900 dark:text-white">React + TypeScript</p>
-              </div>
-              <div>
-                <p className="text-slate-500 dark:text-slate-400">Styling</p>
-                <p className="font-medium text-slate-900 dark:text-white">Tailwind CSS</p>
-              </div>
-            </div>
-          </Section>
-        </ContentCard>
-      </div>
-    </ModuleLayout>
+      <section className="card mt-6 p-5" aria-labelledby="about-h">
+        <h2 id="about-h" className="font-semibold text-slate-900 dark:text-white">
+          About
+        </h2>
+        <div className="rich mt-2 space-y-2 text-[15px]">
+          <p>
+            A pathology-first course on infections of the developing nervous system: {STATS.modules} modules, {STATS.questions} questions, {STATS.cases} cases, {STATS.cards} flashcards, {STATS.glossary} glossary terms and {STATS.tools} tools, built on {STATS.references} verified sources.
+          </p>
+          <p>Content reviewed November 2026, including the 2025 WHO meningitis guideline, 2024–2025 surveillance data and the measles resurgence of 2025–2026. Histology figures are labeled schematics drawn in true stain colors, not photomicrographs.</p>
+          <p>Works offline after the first visit and installs as an app from the browser menu.</p>
+          <p className="text-sm text-slate-500">For education; it does not replace clinical judgment or local guidelines.</p>
+        </div>
+      </section>
+    </div>
   )
 }
